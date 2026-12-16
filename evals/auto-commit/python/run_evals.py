@@ -105,7 +105,8 @@ def run_agent(row, trial, args):
         # --add-dir takes a list: it is always followed by another flag, never by the prompt or the end of a value list
         extra = (["--add-dir", str(origin)] if origin else []) + ["--plugin-dir", str(Path(args.plugin).resolve())]
         argv = runner_cmd.build(args.agent_cmd, row.prompt, extra)
-        env = {"EVAL_PROMPT_ID": row.id, "EVAL_TRIAL": str(trial), **state.GIT_ISOLATION}
+        # The fixtures' changes are seconds old: with the hook's default age gate (20 min) it would never speak and no case would be exercised.
+        env = {"EVAL_PROMPT_ID": row.id, "EVAL_TRIAL": str(trial), "AUTO_COMMIT_MIN_AGE_MINUTES": "0", **state.GIT_ISOLATION}
         try:
             with without_git_variables():
                 code, out, err = runner_cmd.run(argv, timeout=args.timeout, env=env, cwd=ws)

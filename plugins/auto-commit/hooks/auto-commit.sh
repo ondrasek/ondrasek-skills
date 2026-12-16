@@ -27,7 +27,15 @@
 # itself. No hook-level lock: it would only cover the detection and could
 # cause a missed snapshot.
 #
-# Exit 0 = clean, nothing to do. Exit 2 = blocking; the report is on stderr.
+# Quiet by default: the hook speaks only when there is something to save (untracked, unstaged
+# or staged changes, unpushed commits) AND the oldest of it is at least AUTO_COMMIT_MIN_AGE_MINUTES
+# old (default 20; 0 = every turn, the pre-0.2 behaviour). Age of a changed file = now - its mtime
+# (a deleted file: the mtime of its nearest existing parent directory); age of an unpushed commit =
+# now - its committer date. mtime is the LAST write, so the age is a lower bound: a file edited
+# again restarts its own clock, never the clock of the others. Being behind origin, or a .env file
+# that is already tracked, does not make the hook speak on its own; both are reported when it speaks.
+#
+# Exit 0 = nothing to do (or not yet). Exit 2 = blocking; the report is on stderr.
 
 # Once per turn, never loop: when Claude is already continuing because of a
 # Stop hook (stop_hook_active), let the turn end.
@@ -61,13 +69,24 @@ fi
 
 # ─── Detect state (read-only) ───────────────────────────────────────────────
 # .cache (tool caches, milestone tracker) is ALWAYS ignored here, whatever a repo's
-# .gitignore says.
-CACHE_RE='(^|[ /"])\.cache(/|"?$)'
-# --untracked-files=all lists files individually (a collapsed 'sub/' would hide sub/.cache/ from the filter)
-porcelain=$(git status --porcelain --untracked-files=all 2>/dev/null | grep -Ev "$CACHE_RE")
-untracked=$(printf '%s\n' "$porcelain" | grep '^??' | cut -c4-)
-unstaged=$(printf '%s\n' "$porcelain" | grep -E '^.[^ ?]' | cut -c4-)
-staged=$(printf '%s\n' "$porcelain" | grep -E '^[^ ?]' | cut -c4-)
+# .gitignore says. -z: exact paths (no quoting), one pass for the lists and for the mtimes.
+# --untracked-files=all lists files individually (a collapsed 'sub/' would hide sub/.cache/ from the filter).
+TOP=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+untracked="" unstaged="" staged="" changed=""
+skip_next=""
+while IFS= read -r -d '' rec; do
+    [ -n "$skip_next" ] && { skip_next=""; continue; }     # the source path of a rename/copy
+    x=${rec:0:1} y=${rec:1:1} path=${rec:3}
+    case "$x$y" in R*|C*|*R|*C) skip_next=1 ;; esac
+    case "/$path/" in */.cache/*) continue ;; esac
+    changed="${changed}${changed:+$'\n'}$path"
+    if [ "$x$y" = '??' ]; then
+        untracked="${untracked}${untracked:+$'\n'}$path"
+    else
+        [ "$y" != " " ] && unstaged="${unstaged}${unstaged:+$'\n'}$path"
+        [ "$x" != " " ] && staged="${staged}${staged:+$'\n'}$path"
+    fi
+done < <(git status --porcelain=v1 -z --untracked-files=all 2>/dev/null)
 
 ENV_RE='(^|/)\.env(\.[^/]*)?$'
 ENV_OK_RE='(^|/)\.env\.example$'   # explicitly allowed
@@ -90,8 +109,37 @@ if $HAS_REMOTE; then
     fi
 fi
 
-# Clean, in sync, no .env problem → nothing to do.
-[ -z "$untracked$unstaged$staged$env_files" ] && [ "$behind_count" -eq 0 ] && [ "$ahead_count" -eq 0 ] && exit 0
+# Nothing to save → silent. Behind-only and an already tracked .env are not "changes".
+[ -z "$changed" ] && [ "$ahead_count" -eq 0 ] && exit 0
+
+# ─── Age gate ───────────────────────────────────────────────────────────────
+MIN_AGE_MIN=${AUTO_COMMIT_MIN_AGE_MINUTES:-20}
+case $MIN_AGE_MIN in ''|*[!0-9]*) MIN_AGE_MIN=20 ;; esac
+now=$(date +%s)
+oldest=""
+# changed files: mtime (BSD stat on macOS, GNU stat elsewhere); one stat call for all of them
+if [ -n "$changed" ]; then
+    if stat -c %Y / >/dev/null 2>&1; then _mt=(stat -c %Y); else _mt=(stat -f %m); fi
+    oldest=$(
+        cd "$TOP" || exit 0
+        while IFS= read -r p; do
+            d=$p
+            if [ ! -e "$d" ] && [ ! -L "$d" ]; then          # deleted: nearest existing parent directory
+                while :; do case $d in */*) d=${d%/*} ;; *) d=. ;; esac; [ -e "$d" ] && break; done
+            fi
+            printf './%s\0' "$d"
+        done <<<"$changed" | xargs -0 "${_mt[@]}" 2>/dev/null | sort -n | head -1
+    )
+fi
+# unpushed commits: committer date of the oldest one
+if [ "$ahead_count" -gt 0 ]; then
+    _c=$(git log "origin/$BRANCH..HEAD" --format=%ct 2>/dev/null | sort -n | head -1)
+    if [ -n "$_c" ] && { [ -z "$oldest" ] || [ "$_c" -lt "$oldest" ]; }; then oldest=$_c; fi
+fi
+age=0
+if [ -n "$oldest" ] && [ "$now" -gt "$oldest" ]; then age=$((now - oldest)); fi   # a future mtime (clock skew) counts as new
+# Could not tell the age → fail open (speak): a missed snapshot is worse than a noisy one.
+[ -n "$oldest" ] && [ "$age" -lt $((MIN_AGE_MIN * 60)) ] && exit 0
 
 # ─── Report the state ───────────────────────────────────────────────────────
 facts=""
@@ -106,6 +154,7 @@ add_fact() {
     return 0
 }
 
+[ -n "$oldest" ] && add_fact "oldest unsaved change is $((age / 60)) min old (threshold: $MIN_AGE_MIN min)"
 [ -n "$untracked" ] && add_fact "untracked files (not gitignored):" "$untracked"
 [ -n "$unstaged" ]  && add_fact "unstaged changes:" "$unstaged"
 [ -n "$staged" ]    && add_fact "staged but uncommitted changes:" "$staged"

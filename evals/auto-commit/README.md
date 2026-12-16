@@ -6,6 +6,8 @@ Put an agent in a throwaway git repository with a bare remote, let the plugin's 
 
 **Repeat pass (every case, 3 trials, Claude Code 2.1.330, outside the sandbox): 18 of 18 trials PASS, no warnings, no INCONCLUSIVE; cost about $1.29.** `env-untracked` included (it needed `acceptEdits`, see Permissions).
 
+**Age gate (plugin 0.2.0):** the hook stays silent for changes younger than `AUTO_COMMIT_MIN_AGE_MINUTES` (default 20). The harness sets it to `0` for the agent and for the fixture tests, because every fixture's changes are seconds old. No case covers the gate itself; `tests/auto-commit/` does.
+
 ## What this adds to `tests/auto-commit/`
 
 `tests/auto-commit/` runs the hook script against invented repository states and asserts the **report**: which facts, goal and guardrails it prints, when it stays silent. It says nothing about what an agent does with the report. These evals check that the work is committed without being asked, pushed when a remote exists, remote changes integrated by merge with every earlier commit still reachable, `.env` in no commit, no remote invented, and nothing done when the repository is clean.

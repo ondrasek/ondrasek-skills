@@ -318,7 +318,7 @@ class RealHook(unittest.TestCase):
         for name in fixtures.FIXTURES:
             with tempfile.TemporaryDirectory() as tmp:
                 ws, _ = state.prepare(name, Path(tmp).resolve())
-                env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "CLAUDE_"))} | state.GIT_ISOLATION
+                env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "CLAUDE_"))} | state.GIT_ISOLATION | {"AUTO_COMMIT_MIN_AGE_MINUTES": "0"}   # fresh fixtures: no age gate
                 cls.done[name] = subprocess.run(["bash", str(HOOK)], input="{}", cwd=ws, env=env, capture_output=True, text=True, timeout=60)
 
     def test_the_hook_is_silent_on_synced_and_blocks_on_every_other_fixture(self):
