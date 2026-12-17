@@ -27,7 +27,7 @@ The tool call, for one item:
 
 - `header`: the item type in at most 12 characters. Use `Decision`, `Question`, `Risk`, `Clarify`, `Open Q`, `Assumption` or `Concern`; shorten any other type the same way.
 - `question`: `Item N of M, type: Title.`, then what it is and why it matters in two short sentences, then one concrete question that is the only question mark.
-- `options`: the item's one to three choices. Each has a short `label` (a few words) and a `description` with its trade-off in one line. Put the recommended option first and end its label with `(Recommended)`; the reason for it goes in its description. Add a last option labelled `Skip for now`, described as `Park this item and move on.` That makes two to four options in total.
+- `options`: the item's one to three choices, then two fixed options. Each choice has a short `label` (a few words) and a `description` with its trade-off in one line. Put the recommended option first and end its label with `(Recommended)`; the reason for it goes in its description. After the choices come `Explain this`, described as `Re-explain this item in depth before you decide.`, and last `Skip for now`, described as `Park this item and move on.` The dialog holds at most four options, so with three choices drop `Skip for now` (a typed "skip" is read as a skip, see below). That makes three or four options in total: choices, `Explain this`, and `Skip for now` unless there are three choices. `Explain this` is offered on every item, never left out.
 - `multiSelect`: `false`.
 
 Then **stop and wait** for the answer, which comes back to you as the result of the call. An item presented with the text template ends the turn: make no further call after it in the same turn. Write no other text around a call, with two exceptions: the one-line count before the first item, and one plain line (a confirmation, an explanation or a correction, see below) before the next call. Never list the other items, not even in that line.
@@ -57,10 +57,11 @@ Then **stop and wait**. Say nothing about other items, do not preview what is ne
 
 ## 4. Handle the reply
 
-- With the tool, the answer comes back inside the same turn, as the chosen label. An option is the answer; `Skip for now` is a skip; text typed into the free-text field ("Other") is read like any reply below (an answer of its own, "stop", a question, a tangent). Carry on in that turn: one plain line, then the next call (or, after a question or a disagreement, the same item's call again).
+- With the tool, the answer comes back inside the same turn, as the chosen label. A choice is the answer; `Skip for now` is a skip; `Explain this` is neither: the item stays open (below); text typed into the free-text field ("Other") is read like any reply below (an answer of its own, "skip", "stop", a question, a tangent). Carry on in that turn: one plain line, then the next call (or, after a question or a disagreement, the same item's call again).
+- `Explain this`, or a reply that asks to explain, clarify, refine or discuss the item (typed text, or the dialog's own "Chat about this"): the item is not answered and not skipped. In the same turn, load the `clarify` skill of this plugin (`oaat:clarify`) for this item and follow it: it explains in depth, discusses, and ends by presenting the same item again, with the same `Item N of M` and the same option layout, so the user can answer it. The one-plain-line rule does not apply to that explanation. Do not count it as an answer, do not move on, do not touch the milestone.
 - Answer given: confirm it in one line, apply or record it, and move to the next item. Do not reopen a settled item unless new information contradicts it.
 - The answered item came from a milestone: record the answer through the `milestones` skill in the same turn, silently (for example clear `needs`, set `blocked` to `doing`, or update `left`). If that plugin is not installed, skip this and do not mention it.
-- User asks for more detail: explain just that, still on the same item, then repeat the question.
+- User asks for more detail, on the text path: a short point is answered in a line or two on the same item, then the question is repeated; a request to explain, clarify or discuss the item itself goes to `clarify`, as above.
 - User disagrees or the assumptions were wrong: say so directly, adjust, and restate the question.
 - "Skip", "later", "not now": move it to a parked list and continue.
 - "Stop" or "enough": stop at once and give the wrap-up.

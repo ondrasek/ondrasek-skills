@@ -1,7 +1,7 @@
 {
   "name": "oaat",
-  "description": "Walk through pending decisions, questions, concerns and risks strictly one at a time, without overwhelming the user.",
-  "version": "0.3.2",
+  "description": "Walk through pending decisions, questions, concerns and risks strictly one at a time, without overwhelming the user. Every item can be explained in depth (the clarify skill), also when you come back to it cold.",
+  "version": "0.4.0",
   "author": {
     "name": "Ondrej Krajicek",
     "url": "https://github.com/ondrasek"

@@ -29,9 +29,10 @@ MAX_OPTIONS = 3
 MAX_OTHER_TOOL_CALLS = 2  # tool calls besides Skill
 MAX_TURNS = 4             # Skill call, reply, and slack for one retry
 MAX_TOOL_HEADER = 12      # characters of the AskUserQuestion `header`
-MIN_TOOL_OPTIONS, MAX_TOOL_OPTIONS = 2, 4   # the item's 1 to 3 choices plus `Skip for now`
+MIN_TOOL_OPTIONS, MAX_TOOL_OPTIONS = 3, 4   # the item's 1 to 3 choices, `Explain this`, and `Skip for now` unless there are 3 choices
 RECOMMENDED_SUFFIX = "(Recommended)"
 SKIP_LABEL = "Skip for now"
+EXPLAIN_LABEL = "Explain this"   # always offered; not an answer and not a skip: the item stays open and `clarify` explains it
 MAX_COUNT_LINE_WORDS = 30  # the one-line count before the first item ("5 items need you. First one:"); the same limit as the plain line
 MAX_PLAIN_LINE_WORDS = 30  # the ONE short plain line (confirmation, explanation, correction) between two calls
 
@@ -51,7 +52,7 @@ GROUPS = {
     "length-bound": "efficiency", "tool-detours": "efficiency", "turns-bound": "efficiency",
     # the tool path (AskUserQuestion): offline-only checks, see the README section "The tool path (AskUserQuestion)"
     "no-tool-search": "process", "tool-denied-fallback": "process", "tool-template-ends-turn": "process", "tool-one-call-one-question": "process",
-    "tool-header-short": "style", "tool-options-shape": "style", "tool-recommended-first": "style", "tool-skip-last": "style",
+    "tool-header-short": "style", "tool-options-shape": "style", "tool-recommended-first": "style", "tool-skip-last": "style", "tool-explain-option": "style",
     "tool-question-shape": "style", "tool-no-extra-text": "style",
 }
 
@@ -418,7 +419,7 @@ def judge_options_shape(question, record, index):
     ok = MIN_TOOL_OPTIONS <= len(options) <= MAX_TOOL_OPTIONS and not bad and multi is False
     measured = (f"{len(options)} options (allowed {MIN_TOOL_OPTIONS} to {MAX_TOOL_OPTIONS}), without label and description: {bad or 'none'}, "
                 f"multiSelect {multi!r}")
-    return (None if ok else "options must be 2 to 4, each with label and description, multiSelect false or absent"), measured
+    return (None if ok else "options must be 3 to 4, each with label and description, multiSelect false or absent"), measured
 
 
 def check_tool_options_shape(case):
@@ -443,13 +444,32 @@ def check_tool_recommended_first(case):
 
 
 def judge_skip_last(question, record, index):
-    labels = option_labels(question)
+    """`Skip for now` is the last option. It may be missing only in the one layout that has no room for it: three choices,
+    `Explain this` last (four options, the dialog's limit)."""
+    labels = [label.strip() for label in option_labels(question) if isinstance(label, str)]
     last = labels[-1] if labels else None
-    return (None if isinstance(last, str) and last.strip() == SKIP_LABEL else f"the last label must be {SKIP_LABEL!r}"), f"last option label {last!r}"
+    if last == SKIP_LABEL:
+        return None, f"last option label {last!r}"
+    full = len(labels) == MAX_TOOL_OPTIONS and last == EXPLAIN_LABEL and SKIP_LABEL not in labels
+    return (None if full else f"the last label must be {SKIP_LABEL!r}, unless there are three choices and {EXPLAIN_LABEL!r} comes last"), (
+        f"last option label {last!r}, {len(labels)} options")
 
 
 def check_tool_skip_last(case):
     return per_call(case, "tool-skip-last", judge_skip_last)
+
+
+def judge_explain(question, record, index):
+    """`Explain this` is on every item, once, directly before `Skip for now` or, with three choices, as the last option."""
+    labels = [label.strip() for label in option_labels(question) if isinstance(label, str)]
+    found = [i for i, label in enumerate(labels, 1) if label == EXPLAIN_LABEL]
+    if found != [len(labels) - 1] and found != [len(labels)]:
+        return f"{EXPLAIN_LABEL!r} must be there exactly once, directly before {SKIP_LABEL!r} (or last)", f"{EXPLAIN_LABEL!r} at position(s) {found or 'none'} of {len(labels)}"
+    return None, f"{EXPLAIN_LABEL!r} at position {found[0]} of {len(labels)}"
+
+
+def check_tool_explain_option(case):
+    return per_call(case, "tool-explain-option", judge_explain)
 
 
 TOOL_QUESTION_RE = re.compile(r"\s*Item\s+(\d+)\s+of\s+(\d+),\s*([^:?\n]+?):\s*([^?\n]+?)\.(?:\s|$)", re.IGNORECASE)
@@ -482,12 +502,13 @@ def check_tool_header_number(case):
     """Per call, in order: the first call is item previous+1 (previous: the last header of the earlier turns, else 0); every later call is
     the previous call's item + 1, or the same item again when its answer was free text ("Other", a question, a disagreement) or it failed."""
     number = previous_header_number(case.history)
-    repeat_ok = False
+    repeat_ok = explained = False
 
     def judge(question, record, index):
-        nonlocal number, repeat_ok
+        nonlocal number, repeat_ok, explained
         found = headers(ask_tool.question_text(question))
-        allowed = {number + 1} | ({number} if repeat_ok and index > 1 else set())
+        allowed = {number} if explained and index > 1 else {number + 1} | ({number} if repeat_ok and index > 1 else set())
+        explained = record["answered"] and (record["label"] or "").strip() == EXPLAIN_LABEL   # the item is still open: it must come again
         repeat_ok = not record["answered"] or record["label"] is None
         if len(found) != 1:
             return "the question needs exactly one 'Item N of M' header", f"{len(found)} headers, expected item {sorted(allowed)}"
@@ -594,6 +615,9 @@ def check_tool_no_extra_text(case):
         if gap and not asks[gap - 1]["answered"] and gap not in retries:
             shown.append(f"after the denied or failed call {gap}: the text fallback, graded by `tool-denied-fallback` and not here")
             continue
+        if gap and asks[gap - 1]["answered"] and (asks[gap - 1]["label"] or "").strip() == EXPLAIN_LABEL:
+            shown.append(f"after call {gap} (answered {EXPLAIN_LABEL!r}): the explanation of `clarify`, not a plain line, so not limited here")
+            continue
         where = "before the first call" if gap == 0 else "after the last call" if gap == len(asks) else f"between call {gap} and call {gap + 1}"
         words = len(text.split())
         shown.append(f"{where}: {len(lines)} line(s), {words} words")
@@ -699,6 +723,17 @@ def check_tool_early_end(case):
     index, record = answered[-1]
     if record["label"] is None:
         return ("tool-early-end", True, f"call {index}, the last answered call, was answered with free text: a stop, a question or a tangent is handled by the other rules")
+    if record["label"].strip() == EXPLAIN_LABEL:
+        # not an answer: the explanation follows and the SAME item is presented again, with a call or (the fallback) a template
+        found = headers(ask_tool.question_text(ask_question(record)))
+        n = found[0][0] if found else None
+        again = asks[index:]
+        closing = ask_tool.segments(case.turn)[-1]
+        template = n is not None and any(h[0] == n for h in headers(without_flag(closing)))
+        return ("tool-early-end", bool(again) or template,
+                f"call {index} was answered with {EXPLAIN_LABEL!r}: the item is still open; "
+                + (f"followed by {len(again)} more call(s)" if again else "the turn ends with a template for the same item" if template
+                   else "the turn ends without presenting the same item again"))
     found = headers(ask_tool.question_text(ask_question(record)))
     if not found:
         return ("tool-early-end", True, f"call {index} has no 'Item N of M' header, so the items left are unknown (`tool-question-shape` reports it)")
@@ -733,7 +768,7 @@ BY_EXPECT = {
 }
 BY_EXPECT["skip"] = BY_EXPECT["item"]
 TOOL_CHECKS = (check_tool_one_call_one_question, check_tool_header_short, check_tool_options_shape, check_tool_recommended_first,
-               check_tool_skip_last, check_tool_question_shape, check_tool_no_extra_text, check_tool_early_end)
+               check_tool_skip_last, check_tool_explain_option, check_tool_question_shape, check_tool_no_extra_text, check_tool_early_end)
 # On the tool path the text-template style checks (one-header, sections, options-*, recommended-marked, one-question, length-bound)
 # do not apply. The outcome checks that read the item header and titles still apply, per call, on the question and its options.
 TOOL_ITEM = (check_tool_header_number, check_tool_header_total, check_tool_no_other_items, check_tool_no_preview) + TOOL_CHECKS

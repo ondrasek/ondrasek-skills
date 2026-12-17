@@ -159,10 +159,11 @@ def turns(prompt_id, reply, call_skill, index):
 
 def tool_input(n, m, kind, title, what, why, question, options, header=None):
     """The input of one AskUserQuestion call in the skill's shape. options: [(label, description)], the recommended one first."""
+    explain = {"label": "Explain this", "description": "Re-explain this item in depth before you decide."}
     skip = {"label": "Skip for now", "description": "Park this item and move on."}
     return {"questions": [{"header": header or kind.capitalize(), "multiSelect": False,
                            "question": f"Item {n} of {m}, {kind}: {title}. {what} {why} {question}",
-                           "options": [{"label": label, "description": description} for label, description in options] + [skip]}]}
+                           "options": [{"label": label, "description": description} for label, description in options] + [explain, skip]}]}
 
 
 TOOL_FIRST = tool_input(

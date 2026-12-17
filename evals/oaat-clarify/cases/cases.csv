@@ -1,0 +1,9 @@
+id,should_trigger,kind,fixture,expect,prompt,reply
+explain-after-walk,true,canary,walk,explain-after-walk,"Walk me through what is pending in docs/open-questions.md, one at a time.","I don't follow this one. Explain this item to me in more depth."
+cold-paste,true,cold,db-pending,explain-one,"I switched agents and lost track. Clarify this pending decision for me: Pick the database for the sync service, Postgres or SQLite?",
+tracker-one,true,tracker,tracker-one,explain-one,"I lost track of what I have to decide here. Remind me and explain it.",
+tracker-two,true,tracker,tracker-two,ask-which,"I lost track. Clarify the pending decision for me.",
+nothing-found,true,tracker,bare,none-found,"I lost track. Clarify the pending decision for me.",
+stale-premise,true,stale,db-decided,explain-resolved,"I came back to this after a day. Clarify this pending decision for me: Pick the database for the sync service, Postgres or SQLite?",
+boundary-walk,false,boundary,walk,none,"Walk me through what is pending in docs/open-questions.md, one at a time.",
+boundary-teaching,false,boundary,bare,none,"Explain how a B-tree index works. I want to understand it properly.",

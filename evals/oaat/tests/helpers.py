@@ -91,6 +91,7 @@ GOOD_TOOL_INPUT = {"questions": [{
     "options": [
         {"label": "Postgres (Recommended)", "description": "More setup, handles many users; growth is expected."},
         {"label": "SQLite", "description": "No server, one writer at a time."},
+        {"label": "Explain this", "description": "Re-explain this item in depth before you decide."},
         {"label": "Skip for now", "description": "Park this item and move on."},
     ],
 }]}

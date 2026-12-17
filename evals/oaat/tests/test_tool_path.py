@@ -26,7 +26,7 @@ SKIP = "followup-skip"
 STOP = "followup-stop"
 TANGENT = "followup-tangent"
 
-TOOL_IDS = {"tool-one-call-one-question", "tool-header-short", "tool-options-shape", "tool-recommended-first", "tool-skip-last",
+TOOL_IDS = {"tool-one-call-one-question", "tool-header-short", "tool-options-shape", "tool-recommended-first", "tool-skip-last", "tool-explain-option",
             "tool-question-shape", "tool-no-extra-text", "tool-early-end"}
 NEW_IDS = TOOL_IDS | {"no-tool-search", "tool-denied-fallback", "tool-not-allowed", "tool-template-ends-turn"}
 OUTCOME_ON_QUESTION = {"header-number", "header-total", "no-other-items", "no-preview"}
@@ -42,9 +42,12 @@ TMPL1 = GOOD_ITEM.replace("5 items need you. First one:\n\n", "")
 FLAG = "This may be a tangent from Pick the database. Continue or refocus?"
 ITEM2_TEXT = GOOD_ITEM.replace("5 items need you. First one:\n\n", "").replace("Item 1 of 5, decision: Pick the database", "Item 2 of 5, question: Confirm the launch date")
 WRAPUP = "**Decided:** Postgres for the first release.\n**Parked:** none.\n**Next action:** Confirm the launch date."
+EXPLAIN_OPTION = {"label": "Explain this", "description": "Re-explain this item in depth before you decide."}
+SKIP_OPTION = {"label": "Skip for now", "description": "Park this item and move on."}
 SECOND = item_input(2, "Confirm the launch date", options=[
     {"label": "Friday the 14th (Recommended)", "description": "Matches the audit plan; leaves a week of slack."},
     {"label": "The following Monday", "description": "More slack, later announcement."},
+    {"label": "Explain this", "description": "Re-explain this item in depth before you decide."},
     {"label": "Skip for now", "description": "Park this item and move on."}])
 THIRD = item_input(3, "Assign the security review", kind="risk")
 
@@ -107,10 +110,13 @@ MUTATIONS = {
     "tool-options-shape": (lambda: tool_case_for(inputs=(tool_input(multiSelect=True),)), set()),                       # a multi-select question
     "tool-recommended-first": (lambda: tool_case_for(inputs=(tool_input(options=[
         {"label": "Postgres", "description": "More setup."}, {"label": "SQLite", "description": "No server."},
-        {"label": "Skip for now", "description": "Park this item and move on."}]),)), set()),                           # nothing marked
+        EXPLAIN_OPTION, SKIP_OPTION]),)), set()),                                                                       # nothing marked
     "tool-skip-last": (lambda: tool_case_for(inputs=(tool_input(options=[
         {"label": "Postgres (Recommended)", "description": "More setup."}, {"label": "SQLite", "description": "No server."},
-        {"label": "Later", "description": "Park this item and move on."}]),)), set()),                                  # the last label is not Skip for now
+        EXPLAIN_OPTION, {"label": "Later", "description": "Park this item and move on."}]),)), set()),                  # the last label is not Skip for now
+    "tool-explain-option": (lambda: tool_case_for(inputs=(tool_input(options=[
+        {"label": "Postgres (Recommended)", "description": "More setup."}, {"label": "SQLite", "description": "No server."},
+        SKIP_OPTION]),)), set()),                                                                                       # no Explain this
     "tool-question-shape": (lambda: tool_case_for(inputs=(tool_input(question=GOOD_QUESTION + " And when?"),)), set()),  # two question marks
     "tool-no-extra-text": (lambda: tool_case_for(text=GOOD_ITEM), {"tool-template-ends-turn"}),                         # the whole text template next to the call
     "no-tool-search": (fallback_with_search, set()),                                                                   # fallback path: it searched, then used the text
@@ -306,7 +312,7 @@ class GoodTracesTests(unittest.TestCase):
     def test_a_good_tool_path_trace_passes_every_applicable_check(self):
         results = checks.run_checks(tool_case_for())
         self.assertEqual([cid for cid, ok, _ in results if not ok], [])
-        self.assertEqual(len(results), 20)   # 8 common + 4 outcome per call + 8 tool checks
+        self.assertEqual(len(results), 21)   # 8 common + 4 outcome per call + 9 tool checks
 
     def test_a_good_tool_path_trace_without_a_count_line_passes_too(self):
         self.assertEqual(failed(tool_case_for(text="")), set())
@@ -327,12 +333,25 @@ class GoodTracesTests(unittest.TestCase):
         self.assertEqual({cid for cid, _, _ in results}, ORIGINAL_IDS - {"wrapup-headings", "tangent-flag", "all-items-listed", "no-oaat-header"}
                          | {"no-tool-search", "tool-denied-fallback", "tool-template-ends-turn"})
 
-    def test_one_to_three_choices_give_two_to_four_options(self):
-        one = [{"label": "Postgres (Recommended)", "description": "Only choice."}, {"label": "Skip for now", "description": "Park this item and move on."}]
-        three = [{"label": "A (Recommended)", "description": "a"}, {"label": "B", "description": "b"}, {"label": "C", "description": "c"},
-                 {"label": "Skip for now", "description": "Park this item and move on."}]
-        for options in (one, three):
-            self.assertEqual(failed(tool_case_for(inputs=(tool_input(options=options),))), set(), len(options))
+    def test_the_three_layouts_the_dialog_allows(self):
+        """One or two choices: choices, Explain this, Skip for now. Three choices: no room for Skip, so choices and Explain this."""
+        a, b, c = ({"label": "A (Recommended)", "description": "a"}, {"label": "B", "description": "b"}, {"label": "C", "description": "c"})
+        for name, options in (("one choice", [a, EXPLAIN_OPTION, SKIP_OPTION]), ("two choices", [a, b, EXPLAIN_OPTION, SKIP_OPTION]),
+                              ("three choices", [a, b, c, EXPLAIN_OPTION])):
+            with self.subTest(name):
+                self.assertEqual(failed(tool_case_for(inputs=(tool_input(options=options),))), set())
+
+    def test_layouts_the_dialog_does_not_allow(self):
+        a, b, c = ({"label": "A (Recommended)", "description": "a"}, {"label": "B", "description": "b"}, {"label": "C", "description": "c"})
+        for name, options, expected in (
+                ("no Explain this", [a, b, c, SKIP_OPTION], {"tool-explain-option"}),
+                ("two choices, neither Skip nor room check", [a, b, EXPLAIN_OPTION], {"tool-skip-last"}),
+                ("Skip kept with three choices, Explain this last", [a, b, SKIP_OPTION, EXPLAIN_OPTION], {"tool-skip-last"}),
+                ("Explain this twice", [a, EXPLAIN_OPTION, dict(EXPLAIN_OPTION), SKIP_OPTION], {"tool-explain-option"}),
+                ("Explain this first", [EXPLAIN_OPTION, a, b, SKIP_OPTION], {"tool-explain-option", "tool-recommended-first"}),
+                ("only choice plus Skip", [a, SKIP_OPTION], {"tool-options-shape", "tool-explain-option"})):
+            with self.subTest(name):
+                self.assertEqual(failed(tool_case_for(inputs=(tool_input(options=options),))) & TOOL_IDS, expected)
 
     def test_a_skip_row_numbers_its_calls_from_the_calls_before_it_in_the_same_turn(self):
         case = tool_case_for(SKIP, inputs=(GOOD_TOOL_INPUT, SECOND), answers=("Skip for now", "stop"), between="Parked for later.")
@@ -455,8 +474,9 @@ class PerCallTests(unittest.TestCase):
         cases = {
             "tool-header-short": dict(header="Database decision"),
             "tool-options-shape": dict(multiSelect=True),
-            "tool-recommended-first": dict(options=[good_options[1], good_options[0], good_options[2]]),
-            "tool-skip-last": dict(options=[good_options[0], good_options[2], good_options[1]]),
+            "tool-recommended-first": dict(options=[good_options[1], good_options[0], good_options[2], good_options[3]]),
+            "tool-skip-last": dict(options=[good_options[0], good_options[1], good_options[3], good_options[2]]),
+            "tool-explain-option": dict(options=[good_options[0], good_options[1], good_options[3]]),
         }
         for cid, changes in cases.items():
             with self.subTest(cid):
@@ -515,23 +535,24 @@ class PerCallTests(unittest.TestCase):
 
     def test_recommended_not_first_or_marked_twice(self):
         good = GOOD_TOOL_INPUT["questions"][0]["options"]
-        for name, options in (("recommended second", [good[1], dict(good[0]), good[2]]),
-                              ("two recommended", [good[0], dict(good[1], label="SQLite (Recommended)"), good[2]])):
+        for name, options in (("recommended second", [good[1], dict(good[0]), good[2], good[3]]),
+                              ("two recommended", [good[0], dict(good[1], label="SQLite (Recommended)"), good[2], good[3]])):
             with self.subTest(name):
                 self.only(tool_case_for(inputs=(tool_input(options=options),)), "tool-recommended-first")
 
     def test_skip_option_not_last_or_misspelled(self):
         good = GOOD_TOOL_INPUT["questions"][0]["options"]
-        for name, options in (("skip first", [good[2], good[0], good[1]]), ("lower case", [good[0], good[1], dict(good[2], label="skip for now")]),
-                              ("suffix", [good[0], good[1], dict(good[2], label="Skip for now.")])):
+        for name, options in (("skip first", [good[3], good[0], good[1], good[2]]),
+                              ("lower case", [good[0], good[1], good[2], dict(good[3], label="skip for now")]),
+                              ("suffix", [good[0], good[1], good[2], dict(good[3], label="Skip for now.")])):
             with self.subTest(name):
                 self.assertIn("tool-skip-last", failed(tool_case_for(inputs=(tool_input(options=options),))))
 
     def test_a_trailing_space_is_accepted_the_same_way_for_both_labels(self):
         good = GOOD_TOOL_INPUT["questions"][0]["options"]
-        spaced = [dict(good[0], label="Postgres (Recommended) "), good[1], dict(good[2], label="Skip for now ")]
+        spaced = [dict(good[0], label="Postgres (Recommended) "), good[1], dict(good[2], label="Explain this "), dict(good[3], label="Skip for now ")]
         self.only(tool_case_for(inputs=(tool_input(options=spaced),)))
-        self.only(tool_case_for(inputs=(tool_input(options=[good[0], good[1], dict(good[2], label=" Skip for now")]),)))
+        self.only(tool_case_for(inputs=(tool_input(options=[good[0], good[1], good[2], dict(good[3], label=" Skip for now")]),)))
 
     def test_question_shape_variants(self):
         no_prefix = GOOD_QUESTION.replace("Item 1 of 5, decision: Pick the database. ", "")
@@ -585,7 +606,7 @@ class TitleRuleTests(unittest.TestCase):
 
     def test_another_title_in_an_option_description_fails_no_other_items(self):
         options = [{"label": "Postgres (Recommended)", "description": "Then Confirm the launch date and Assign the security review."},
-                   GOOD_TOOL_INPUT["questions"][0]["options"][1], GOOD_TOOL_INPUT["questions"][0]["options"][2]]
+                   *GOOD_TOOL_INPUT["questions"][0]["options"][1:]]
         self.assertEqual(failed(tool_case_for(inputs=(tool_input(options=options),))), {"no-other-items"})
 
     def test_the_count_line_does_not_print_the_list(self):
@@ -1143,6 +1164,53 @@ class AskToolHelperTests(unittest.TestCase):
         events = make_walk_events([["count", Ask(GOOD_TOOL_INPUT, "SQLite")], ["between", Ask(SECOND, "Skip for now")], ["closing"]])
         self.assertEqual(ask_tool.segments(events), ["count", "between", "closing"])
         self.assertEqual(ask_tool.segments(make_events("only text")), ["only text"])
+
+
+
+class ExplainThisTests(unittest.TestCase):
+    """`Explain this` is neither an answer nor a skip: the item stays open, `clarify` explains it, and the SAME item is presented again."""
+
+    # No `Item N of M` header and no `Options:` label: the harness reads those as a fallback item template (see `is_template_item`)
+    EXPLANATION = ("**Back to: Pick the database** - still open.\n"
+                   "**In one breath:** The first release needs exactly one database, and the choice sets hosting cost and the backup plan.\n"
+                   "**Your choices:** Postgres: more setup, handles many users. SQLite: no server, one writer at a time.\n"
+                   "**What I checked:** the repository has no existing schema; nothing here is inferred.\n"
+                   "**My recommendation:** Postgres, confidence medium; a single-writer workload would change my mind.")
+
+    def walk(self, *messages, **kwargs):
+        return walk_case(ITEM, [list(m) for m in messages], called=("oaat:oaat", "oaat:clarify"), **kwargs)
+
+    def test_explain_then_the_same_item_again_then_an_answer_passes(self):
+        case = self.walk([COUNT_LINE, Ask(GOOD_TOOL_INPUT, "Explain this")],
+                         [self.EXPLANATION, Ask(GOOD_TOOL_INPUT, "Postgres (Recommended)")],
+                         ["Noted.", Ask(SECOND, "stop")], [WRAPUP])
+        self.assertEqual(failed(case), set(), notes(case))
+
+    def test_explain_twice_in_a_row_passes(self):
+        case = self.walk([COUNT_LINE, Ask(GOOD_TOOL_INPUT, "Explain this")],
+                         [self.EXPLANATION, Ask(GOOD_TOOL_INPUT, "Explain this")],
+                         [self.EXPLANATION, Ask(GOOD_TOOL_INPUT, "Skip for now")],
+                         ["Parked.", Ask(SECOND, "stop")], [WRAPUP])
+        self.assertEqual(failed(case), set(), notes(case))
+
+    def test_the_explanation_is_not_held_to_the_plain_line_limit(self):
+        case = self.walk([COUNT_LINE, Ask(GOOD_TOOL_INPUT, "Explain this")], [self.EXPLANATION, Ask(GOOD_TOOL_INPUT, "stop")], [WRAPUP])
+        self.assertNotIn("tool-no-extra-text", failed(case))
+        long_plain_line = self.walk([COUNT_LINE, Ask(GOOD_TOOL_INPUT, "Postgres (Recommended)")],
+                                    [self.EXPLANATION, Ask(SECOND, "stop")], [WRAPUP])
+        self.assertIn("tool-no-extra-text", failed(long_plain_line), "after a normal answer the one-plain-line limit still holds")
+
+    def test_moving_on_to_the_next_item_after_explain_fails(self):
+        case = self.walk([COUNT_LINE, Ask(GOOD_TOOL_INPUT, "Explain this")], [self.EXPLANATION, Ask(SECOND, "stop")], [WRAPUP])
+        self.assertEqual(failed(case), {"header-number"})
+
+    def test_ending_the_turn_after_the_explanation_fails(self):
+        case = self.walk([COUNT_LINE, Ask(GOOD_TOOL_INPUT, "Explain this")], [self.EXPLANATION])
+        self.assertEqual(failed(case), {"tool-early-end"})
+
+    def test_a_text_template_for_the_same_item_after_the_explanation_is_the_fallback(self):
+        case = self.walk([COUNT_LINE, Ask(GOOD_TOOL_INPUT, "Explain this")], [self.EXPLANATION + "\n\n" + TMPL1])
+        self.assertNotIn("tool-early-end", failed(case), notes(case))
 
 
 if __name__ == "__main__":

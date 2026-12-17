@@ -5,7 +5,7 @@ The two modules every eval harness under `evals/` imports. Standard-library Pyth
 - `python/agent_trace.py` is the stream-json reader: it parses a Claude Code trace and answers questions about it (skills invoked, final reply, session id, `stats()`).
 - `python/runner_cmd.py` is the command runner: it turns a command string plus a prompt into an argument list (`build`) and runs it with a timeout (`run`).
 
-All six harnesses (oaat, agent-md-audit, auto-commit, block-force-push, milestones, sitrep) import them through a `sys.path` insert in `python/run_evals.py` and `tests/helpers.py` (oaat also in `demo.py`, `judge.py`, `measure.py`). Library modules such as `checks.py` do not touch the path.
+All seven harnesses (oaat, oaat-clarify, agent-md-audit, auto-commit, block-force-push, milestones, sitrep) import them through a `sys.path` insert in `python/run_evals.py` and `tests/helpers.py` (oaat also in `demo.py`, `judge.py`, `measure.py`). Library modules such as `checks.py` do not touch the path.
 
 ## The rule
 

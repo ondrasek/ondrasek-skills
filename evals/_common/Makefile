@@ -1,6 +1,6 @@
 # The two modules every eval harness under evals/ imports: python/agent_trace.py (the stream-json reader) and python/runner_cmd.py
 # (the command runner). Standard-library Python, no dependencies. All targets are offline: no model call, no network.
-HARNESSES = oaat agent-md-audit auto-commit block-force-push milestones sitrep
+HARNESSES = oaat oaat-clarify agent-md-audit auto-commit block-force-push milestones sitrep
 .PHONY: test layout test-all
 
 # The unit tests of the two modules and the layout check (no harness keeps a local copy of them: tests/test_layout.py).
