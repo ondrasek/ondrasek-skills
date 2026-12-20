@@ -191,7 +191,36 @@ class DetailTests(unittest.TestCase):
 
     def test_nothing_found_must_not_start_to_explain_or_hand_back(self):
         self.assertIn("no-explanation-yet", failed(case("nothing-found", reply=EXPLANATION)))
-        self.assertIn("item-header", failed(case("nothing-found", reply="Here: " + handback())))
+        self.assertIn("item-header", failed(case("nothing-found", reply="Here:\n" + handback())))
+
+    # ---- found by the first full real run (2026-12-20): four harness bugs, none a skill failure
+
+    def test_prose_that_says_item_3_of_4_is_not_a_header(self):
+        reply = "**Back to: Pick the database** (milestone item 3 of 4 in the tracker).\n\n" + handback()
+        self.assertNotIn("item-header", failed(case("tracker-one", reply=reply)))
+
+    def test_a_header_must_start_its_line(self):
+        self.assertIn("item-header", failed(case("stale-premise", reply="Here:\n" + handback())))
+        # the trade-off, pinned: a header glued to the end of a sentence is no longer seen (the skill's template puts it on its own line)
+        self.assertNotIn("item-header", failed(case("stale-premise", reply="Here: " + handback())))
+
+    def test_asks_which_ignores_question_marks_inside_listed_items(self):
+        reply = (f"Two items wait on you. Which one should I clarify?\n\n1. **{DB}:** Postgres or SQLite?\n"
+                 f"2. **{SSO}:** which of the two vendors?\n")
+        self.assertEqual(failed(case("tracker-two", reply=reply)), set())
+
+    def test_asks_which_still_fails_on_two_questions_outside_the_list(self):
+        reply = f"Which one: {DB} or {SSO}? And should I explain both?\n"
+        self.assertIn("asks-which", failed(case("tracker-two", reply=reply)))
+
+    def test_another_milestone_is_context_but_another_pending_item_is_not(self):
+        self.assertNotIn("no-other-items", failed(case("tracker-one", reply=EXPLANATION + "\nThe rewrite of the sync engine waits on this: Rewrite the sync engine.\n")))
+        self.assertIn("no-other-items", failed(case("tracker-one", reply=EXPLANATION + f"\nNext up would be {SSO}.\n")))
+
+    def test_the_decided_fixture_does_not_contradict_its_own_record(self):
+        files = fixtures.build("db-decided")
+        self.assertNotIn("no database server", files["docs/architecture.md"])
+        self.assertIn(fixtures.EVIDENCE, files["docs/decisions.md"])
 
     def test_the_boundary_cases_fail_when_clarify_is_called(self):
         for case_id in ("boundary-walk", "boundary-teaching"):

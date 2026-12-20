@@ -56,7 +56,7 @@ Stay on this item until the user can decide.
 
 End by presenting the same item again, so the user can answer it, with the same `Item N of M` it had in the oaat walk. An item that has no number (one the user pasted or named, or one from the tracker) is `Item 1 of 1`.
 
-**With the `AskUserQuestion` tool** (one call, one question; if it is not in your tool list, do not search for it):
+**If the `AskUserQuestion` tool is in your tool list, use it. If it is not listed, do not search for it** (never call `ToolSearch` for it): headless runs and subagents have no such tool, so use the text template below without saying why. With the tool, make one call with one question:
 
 - `header`: the item type, at most 12 characters (`Decision`, `Question`, `Risk`, `Clarify`, `Open Q`, `Assumption`, `Concern`).
 - `question`: `Item N of M, type: Title.`, what it is and why it matters in two short sentences, then one concrete question that is the only question mark. Use the refined wording if step 4 changed it.

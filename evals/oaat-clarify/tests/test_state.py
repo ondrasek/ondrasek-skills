@@ -59,7 +59,13 @@ class FixtureContent(unittest.TestCase):
                 items = json.loads(fixtures.build(name)[".cache/milestones.json"])["items"]
                 waiting = [i["name"] for i in items if i.get("needs") == "you" and i["state"] != "done"]
                 self.assertEqual(waiting, fixtures.META[name]["waiting"])
-                self.assertEqual({i["name"] for i in items} - set(waiting), set(fixtures.META[name]["others"]) - ({fixtures.SSO} if name == "tracker-one" else set()))
+                names = {i["name"] for i in items}
+                if name == "tracker-one":
+                    # the other milestones are context a reply may name; `others` holds only a pending item that must not appear: SSO, which the tracker lacks
+                    self.assertEqual(set(fixtures.META[name]["others"]), {fixtures.SSO})
+                    self.assertNotIn(fixtures.SSO, names)
+                else:
+                    self.assertEqual(names - set(waiting), set(fixtures.META[name]["others"]))
 
     def test_the_walk_fixture_lists_the_three_items(self):
         text = fixtures.build("walk")["docs/open-questions.md"]

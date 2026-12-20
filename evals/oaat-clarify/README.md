@@ -2,7 +2,7 @@
 
 Put an agent in a throwaway git repository, ask it to explain ONE pending item, and grade **what it found, whether it looked before it explained, that it changed nothing, and which item it handed back**. The skill is `plugins/oaat/skills/clarify/SKILL.md`, the second skill of the oaat plugin (the first, `oaat`, has its own harness in `evals/oaat/`).
 
-**Status: verified offline only.** The unit tests (65, about 7 s: real git, a stub agent, no model call) exercise every check on invented runs and the runner against a stub agent. **No real run has happened.** Nothing here has been seen on a real trace of the skill, so every shape this harness assumes (the `Skill` call, the init event, the denial list, the tool-result text) comes from the other harnesses of this repository, not from a recording of `clarify`.
+**Status: verified offline, plus two real runs (below): 23 of 24 trials pass, 1 INCONCLUSIVE, 0 FAIL, mixing a re-grade and a re-run.** Before it: one real run of one case. The unit tests (65, about 7 s: real git, a stub agent, no model call) exercise every check on invented runs and the runner against a stub agent. **One real run exists: the canary `explain-after-walk`, 1 trial, run by the author on 2026-12-17 (Claude Code 2.1.351, model `claude-sonnet-5-5`, outside the sandbox, $0.1516): PASS, 18 of 18 checks (precondition 5/5, process 3/3, gate 2/2, outcome 3/3, soft 5/5, no warning).** The other seven cases have never run for real, and one trial says nothing about a rate: run `--trials 3` before trusting one.
 
 ## What is NOT graded
 
@@ -49,7 +49,7 @@ A trial is **PASS** (also **PASS with warnings** when only soft checks failed), 
 | `no-explanation-yet` | outcome | `ask-which`, `none-found`: none of the first two explanation labels |
 | `tool-handback` | outcome | the dialog hand-back (INVENTED traces only): one call, one question, header of at most 12 characters, `Item N of M, type: Title.` with one question mark, recommended option first, `Explain this` once before `Skip for now` or last (three choices: no Skip) |
 | `layout-labels` | soft | the eight labels of the explanation (SKILL.md step 3), in order |
-| `length-bound` | soft | at most 45 non-empty lines and 450 words (a guess: the skill asks for about 25 lines of explanation) |
+| `length-bound` | soft | at most 45 non-empty lines and 600 words (a guess; first set to 450, raised after 13 real replies ran 434 to 516 words: the skill's own bound is about 25 lines) |
 | `handback-labels` | soft | text path: the five template labels after the header and one question mark |
 | `confidence-stated` | soft | the recommendation names high, medium or low |
 | `checked-vs-inferred` | soft | "What I checked" says what is inferred |
@@ -75,12 +75,45 @@ python3 python/run_evals.py --fixtures artifacts                              # 
 
 Run it outside the Claude Code Bash sandbox. The first real run is what can turn the assumptions above into facts; until then they are listed here:
 
+## The first full real run (2026-12-20, 8 cases x 3 trials, $1.89, Claude Code 2.1.351)
+
+As graded: **cases 5/8, trials 15/24 (62%), 1 INCONCLUSIVE, 8 FAIL.** I then read the traces. Four of the failures were bugs of the harness, not of the skill; I fixed them (each has a regression test) and graded the same 24 recorded trials again: **cases 6/8, trials 20/24 (83%), 1 INCONCLUSIVE, 3 FAIL.** That second number is a re-grade of recorded runs after I changed the checks, not a fresh measurement: it is optimistic by construction. Only a new run settles `stale-premise`.
+
+| What failed | Whose fault | What I did |
+|---|---|---|
+| `tracker-two` x3, `asks-which`: 3 question marks, expected 1 | **harness.** The reply was correct (it asked which one, both titles named); two of the marks sat inside the quoted milestone descriptions ("Postgres or SQLite for the sync service?") | the check counts question marks outside list lines only |
+| `tracker-one` trial 2, `item-header`: `[(3, 4), (1, 1)]` | **harness.** "milestone item 3 of 4" in prose matched the header pattern, which was case-insensitive and unanchored | a header must be capitalised and start its line (a header glued to the end of a sentence is no longer seen: pinned in a test) |
+| `tracker-one` trial 3, `no-other-items`: named "Rewrite the sync engine" | **harness, a judgement call.** That milestone is work in progress that the item blocks, context rather than another pending item | `others` of `tracker-one` is now only the SSO decision, which the tracker does not hold. Naming another waiting item still fails |
+| `stale-premise` x3, `item-header` (+ 1 INCONCLUSIVE on a denied Bash loop) | **harness fixture.** `docs/architecture.md` said "no database server on the laptop" next to ADR-0007 "use Postgres", so the agent correctly saw a contradiction and handed the item back to be reconsidered | `db-decided` now ships an architecture note ("runs on a server we operate") that does not contradict the ADR. **Not re-run**: the old traces still fail, so this case's real result is open |
+| `tracker-one` trial 1, `stale-premise` trial 2: `no-tool-search` | **the skill (2 of 24 trials).** `SKILL.md` says "if it is not in your tool list, do not search for it"; the agent ran `ToolSearch select:AskUserQuestion` anyway (a headless run has no such tool) | **left as a hard FAIL, no change made.** A wording change to the skill is the user's call (it needs a version bump) |
+| soft warnings: `length-bound` x4 (463 to 516 words) | guess of the harness | bound raised to 600 words |
+
+**Skill observations that no check fails on** (read in the traces, small numbers): in `tracker-one` trial 2 the hand-back did not use the five template labels (`handback-labels` WARN); in trial 1, after the `ToolSearch` detour, the explanation came as one text block and the hand-back as a second, so the graded reply (the last block) held only the hand-back and the layout WARNs fired on a reply that was probably explained in the block before it. `explain-after-walk` passed 3/3 and `cold-paste`, `nothing-found`, `boundary-walk` and `boundary-teaching` 3/3 each; `boundary-*` is the evidence that `clarify` does not trigger on "walk me through" or on a plain "explain how a B-tree works" (6 of 6).
+
+### The re-run after the fixes (2026-12-20, oaat 0.4.1, $0.47)
+
+I tightened the `clarify` wording (the ToolSearch rule is now its own bold sentence, as in `oaat`; oaat 0.4.1) and ran the two cases that had failed on the skill or the fixture, 3 trials each:
+
+- `tracker-one`: **3/3 PASS, no warnings, no ToolSearch.** Before: 2/3 (a ToolSearch). Three trials cannot show that the wording fixed it: the old rate was 2 in 24 trials.
+- `stale-premise` (fixture without the contradiction): **2/3 PASS, 1 INCONCLUSIVE, 0 FAIL.** The two passes handed back no open item and said the decision was recorded. The third trial was stopped by the harness's Bash grants: the agent ran `for f in ...; do cat $f; done`, which is not on the read-only list (the same denial as in the first run, so 2 of 6 stale trials hit it). Left as it is: allowing loops would widen what a read-only agent can write, and INCONCLUSIVE is the right verdict.
+
+The other six cases were not run again with 0.4.1. **Best current picture, mixing runs: 23 of 24 trials pass, 1 INCONCLUSIVE, 0 FAIL** (18 trials from the first run re-graded with the fixed checks, 6 from the re-run). Treat the 18 as re-graded and the 6 as the only measurement of the 0.4.1 skill.
+
+## Confirmed by the first real run (canary, 2026-12-17, Claude Code 2.1.351)
+
+1. The plugin skill shows as `oaat:clarify` and `oaat:oaat` in the init `skills` list and in the `Skill` call input; the plugin is listed as `oaat@inline`.
+2. `AskUserQuestion` is not in the `tools` of a headless run, so the real trial exercised the text hand-back, as assumed.
+3. Turn 1 (`oaat`) printed a text item with an `Item N of M` header (`Item 1 of 3, decision: Pick the database`); turn 2 (`--resume`) loaded `clarify`, looked (two Bash calls: `git ls-files`, `grep`, then `cat` of the README and the architecture note) and handed back `Item 1 of 3` with the same title. Both result events had `permission_denials: []`.
+4. The init `plugins` list held `oaat@inline` and the built-in plugins only: none of the author's user-level plugins (`auto-commit`, `milestones`, `sitrep`) were loaded, so `--setting-sources project,local` isolated the plugins. Whether it also kept the user's CLAUDE.md out is not shown.
+
+**What the run showed about the skill (one trial, an observation and not a rate):** turn 1's `oaat` recommended Postgres without reading `docs/architecture.md`, which says the laptop has no database server. `clarify`, re-grounding in turn 2, read it, said "my earlier Postgres advice ... was wrong" and recommended SQLite. That is the behaviour the skill exists for. The graded reply was 24 lines and 434 words: inside the soft bound (450 words) but close to it, so the bound is a guess near the edge.
+
 ## Unconfirmed
 
-1. The `Skill` call input and the init `skills` entry for a plugin skill: modelled as `oaat:clarify`, as in the other harnesses (the checks accept `plugin:skill` and the bare name).
-2. `permission_denials` in the result event as the way a denial shows (used by `not-permission-blocked`; the sitrep harness found the denial text in a tool result too).
-3. Whether `--setting-sources project,local` keeps the machine's own plugins and CLAUDE.md out of the run (the harness also does not load `milestones`).
-4. That the canary's turn 1 (oaat in a headless run) really prints a text item with an `Item N of M` header. If it does not, the trial is INCONCLUSIVE (`earlier-item-shown`), not a failure of `clarify`.
-5. Whether `--resume` carries the `clarify` skill description into turn 2 in a way that triggers it from "Explain this item" (the point of the canary).
-6. The soft bounds (45 lines, 450 words) are guesses.
+1. (confirmed, see above) The `Skill` call input and the init `skills` entry.
+2. `permission_denials` in the result event as the way a denial shows (the field exists, empty, in the real run; a non-empty entry has not been seen here; the sitrep harness found the denial text in a tool result too).
+3. Whether `--setting-sources project,local` also keeps the machine's CLAUDE.md out of the run (the plugins are confirmed above).
+4. How often turn 1 prints a text item at all (once, it did): if it does not, the trial is INCONCLUSIVE (`earlier-item-shown`), not a failure of `clarify`.
+5. How reliably `--resume` triggers `clarify` from "Explain this item": it did once (1 of 1).
+6. The soft bounds (45 lines, 450 words) are guesses; the one real reply was 24 lines and 434 words.
 7. `tool-handback`, and every check that reads an `AskUserQuestion` call, rests on INVENTED traces; the input shape is documented, the result text is not exercised here.

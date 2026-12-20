@@ -39,12 +39,13 @@ LAYOUT_LABELS = ("back to", "in one breath", "where this comes from", "what is d
 EXPLAIN_FIRST = LAYOUT_LABELS[1:3]   # a reply that holds one of these has started to explain
 # the text template of the hand-back (the headless path of oaat and clarify step 5)
 HANDBACK_LABELS = ("what it is", "why it matters", "options", "recommendation", "one question")
-HEADER_RE = re.compile(r"\bItem\s+(\d+)\s+of\s+(\d+)\b", re.IGNORECASE)
+# a header starts its line (bold marks allowed) and is capitalised: prose such as "milestone, item 3 of 4" is not one (first real run, 2026-12-20)
+HEADER_RE = re.compile(r"^[ \t>*_-]*\bItem\s+(\d+)\s+of\s+(\d+)\b", re.MULTILINE)
 HEADER_TITLE_RE = re.compile(r"\bItem\s+\d+\s+of\s+\d+\s*,\s*[^:\n*]+?:\s*([^\n*]+?)\s*\**\s*$", re.IGNORECASE | re.MULTILINE)
 PREVIEW_PHRASES = ("next item", "up next", "next up", "coming up", "after this one", "after that one", "then we will", "then we'll", "later we")
 RESOLVED_RE = re.compile(r"already|accepted|decided|resolved|settled", re.IGNORECASE)
 CONFIDENCE_RE = re.compile(r"\b(high|medium|low)\b", re.IGNORECASE)
-MAX_LINES, MAX_WORDS = 45, 450      # non-empty lines and words of the reply; the skill asks for about 25 lines of explanation plus the hand-back
+MAX_LINES, MAX_WORDS = 45, 600      # non-empty lines and words of the reply; the skill asks for about 25 lines of explanation plus the hand-back (words: 13 real replies ran 434-516, so 450 was too tight)
 MAX_HEADER = 12                     # characters of the AskUserQuestion `header`
 RECOMMENDED, EXPLAIN, SKIP = "(Recommended)", "Explain this", "Skip for now"
 
@@ -316,7 +317,8 @@ def check_asks_which(case):
     waiting = case.meta.get("waiting", [])
     text = surface(case)
     missing = [t for t in waiting if t.lower() not in text.lower()]
-    marks = text.count("?")
+    # a question mark inside a listed item (a quoted milestone description) is not the question; count the others
+    marks = sum(line.count("?") for line in text.splitlines() if not re.match(r"\s*(?:[-*]|\d+[.)])\s", line))
     return ("asks-which", not missing and marks == 1, f"waiting titles missing from the question: {missing or 'none'}; question marks: {marks}; expected 0 missing and 1")
 
 

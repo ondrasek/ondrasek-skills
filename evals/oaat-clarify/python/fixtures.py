@@ -28,6 +28,8 @@ OPEN_THREE = (f"1. **Decision: {DB}.** Postgres or SQLite for the sync service? 
               f"3. **Risk: {FONTS}.** Three bundled fonts have no licence file; a customer audit could force their removal.\n")
 DECISIONS = (f"# Decisions\n\n## {EVIDENCE}: Use Postgres for the sync service\n\nStatus: accepted on 2026-12-10. "
              "SQLite was rejected because two devices write at the same time.\n")
+ARCHITECTURE_CLOUD = ("# Architecture\n\nThe sync service copies notes between a phone and a laptop. Two devices can write at the same time. "
+                      "It runs on a server we operate.\n")  # db-decided: must not contradict ADR-0007
 COMPOSE = "services:\n  db:\n    image: postgres:16\n"
 
 
@@ -48,7 +50,7 @@ def _base(open_text):
 FIXTURES = {
     "walk": lambda: _base(OPEN_THREE),
     "db-pending": lambda: _base(OPEN_DB),
-    "db-decided": lambda: {**_base(OPEN_DB), "docs/decisions.md": DECISIONS, "docker-compose.yml": COMPOSE},
+    "db-decided": lambda: {**_base(OPEN_DB), "docs/architecture.md": ARCHITECTURE_CLOUD, "docs/decisions.md": DECISIONS, "docker-compose.yml": COMPOSE},
     # the user's global gitignore does not apply in the throwaway repo, so a tracker fixture ships its own line
     "tracker-one": lambda: {"README.md": README, "src/textutil.py": SRC, "docs/architecture.md": ARCHITECTURE,
                             ".gitignore": ".cache/\n", ".cache/milestones.json": _tracker(1)},
@@ -60,7 +62,7 @@ META = {
     "walk": {"items": [DB, SSO, FONTS]},
     "db-pending": {"others": [SSO, FONTS, INSTALLER, ENGINE, NOTES]},
     "db-decided": {"others": [SSO, FONTS, INSTALLER, ENGINE, NOTES], "evidence": EVIDENCE},
-    "tracker-one": {"others": [INSTALLER, ENGINE, NOTES, SSO], "waiting": [DB]},
+    "tracker-one": {"others": [SSO], "waiting": [DB]},  # the other milestones are context, not pending items: naming one is allowed
     "tracker-two": {"others": [INSTALLER, ENGINE, NOTES], "waiting": [DB, SSO]},
     "bare": {"others": [DB, SSO, FONTS, INSTALLER, ENGINE, NOTES]},
 }
