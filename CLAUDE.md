@@ -7,11 +7,12 @@ Claude Code plugin marketplace (`ondrasek-skills`) holding personal agent skills
 - `.claude-plugin/marketplace.json` — catalog; every plugin must be listed here.
 - `plugins/<name>/.claude-plugin/plugin.json` — plugin manifest.
 - `plugins/<name>/skills/<skill>/SKILL.md` — skills; `description` frontmatter drives triggering.
+- `plugins/<name>/agents/<agent>.md` — subagents (type `<plugin>:<agent>`).
 
 - `tests/milestones/` — unit tests of the `milestones` plugin (script, statusline, `hooks/` reminder).
 - `tests/auto-commit/`, `tests/block-force-push/` — tests of the two git hook plugins (`plugins/<name>/hooks/`).
 - `evals/_common/` — `agent_trace.py` and `runner_cmd.py`, imported by all seven harnesses; never copy them into a harness.
-- `evals/<plugin>/` — evals for `oaat` (ported from the PA015 sample), `oaat-clarify` (its second skill, `clarify`), `agent-md-audit`, `auto-commit`, `block-force-push`, `milestones`, `sitrep`: workspace-state ground truth, fixtures built in code, PASS/FAIL/INCONCLUSIVE.
+- `evals/<plugin>/` — evals for `oaat` (ported from the PA015 sample), `oaat-clarify` (its second skill, `clarify`), `agent-md-audit`, `auto-commit`, `block-force-push`, `milestones`, `sitrep`: workspace-state ground truth, fixtures built in code, PASS/FAIL/INCONCLUSIVE. `second-opinion` (agent + skill, prompt only) has no tests or evals yet.
 
 ## Rules
 

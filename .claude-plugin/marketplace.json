@@ -50,6 +50,13 @@
       "description": "Audit local CLAUDE.md and AGENTS.md files against the current Anthropic guidelines (fetched live every run), propose fixes, and apply them only after you agree. May prune hard or overhaul a file.",
       "version": "0.1.1",
       "category": "productivity"
+    },
+    {
+      "name": "second-opinion",
+      "source": "./plugins/second-opinion",
+      "description": "An independent review by a subagent on Fable (or a model you name), with all your tools and optional instructions. Run it with /second-opinion, or let Claude call it at the moments the advisor tool used to.",
+      "version": "0.1.0",
+      "category": "productivity"
     }
   ]
 }

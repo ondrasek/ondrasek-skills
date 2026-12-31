@@ -1,0 +1,9 @@
+{
+  "name": "second-opinion",
+  "description": "An independent review by a subagent on Fable (or a model you name), with all your tools and optional instructions. Run it with /second-opinion, or let Claude call it at the moments the advisor tool used to.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Ondrej Krajicek",
+    "url": "https://github.com/ondrasek"
+  }
+}
